@@ -4,6 +4,8 @@ Galeri publik untuk testimoni yang diterbitkan melalui Invoice & Receipt Manager
 
 Galeri menggunakan pagination server, tema terang/gelap, dan thumbnail WebP yang diminta saat mendekati viewport. Foto ukuran penuh baru diminta ketika kartu dibuka. Tanggal pembuatan dan pembaruan ditampilkan dalam WIB.
 
+Popup dapat berpindah ke foto sebelumnya atau berikutnya dalam hasil pencarian dan filter aktif, termasuk melintasi halaman dan berputar dari ujung ke awal. Urutan default memakai nominal termahal lalu tanggal transaksi terbaru. Pengurutan waktu diperbarui kosong sampai dipilih. Pilihan urutan terakhir menjadi prioritas, dan setiap pengurutan dapat dinonaktifkan.
+
 ## Menjalankan
 
 PHP 8.3+ dengan cURL dan mbstring.

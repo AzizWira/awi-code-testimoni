@@ -51,7 +51,16 @@ if (picker) {
 
 const pageLoader = document.querySelector('[data-page-loader]');
 const startNavigation = () => { pageLoader.hidden = false; };
-document.querySelector('#filters')?.addEventListener('submit', startNavigation);
+const filterForm = document.querySelector('#filters');
+filterForm?.addEventListener('submit', startNavigation);
+filterForm?.querySelectorAll('[data-sort]').forEach(select => {
+  select.addEventListener('change', () => {
+    const priority = filterForm.elements.prioritas;
+    if (select.value) priority.value = select.name;
+    else if (priority.value === select.name) priority.value = '';
+    filterForm.requestSubmit();
+  });
+});
 document.querySelectorAll('[data-gallery-navigation]').forEach(link => link.addEventListener('click', event => {
   if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) startNavigation();
 }));
@@ -101,47 +110,74 @@ if (dialog && typeof dialog.showModal === 'function') {
   const amount = dialog.querySelector('[data-dialog-amount]');
   const description = dialog.querySelector('[data-dialog-description]');
   const dates = dialog.querySelector('[data-dialog-dates]');
+  const previous = dialog.querySelector('[data-photo-prev]');
+  const next = dialog.querySelector('[data-photo-next]');
+  const position = dialog.querySelector('[data-photo-position]');
+  const navError = dialog.querySelector('[data-photo-nav-error]');
+  const slides = JSON.parse(document.querySelector('#gallery-slides').textContent);
+  const pages = new Map([[slides.page, slides.cards]]);
+  const formatDay = new Intl.DateTimeFormat('id-ID', {
+    dateStyle: 'medium', timeZone: 'Asia/Jakarta',
+  });
   const formatDate = new Intl.DateTimeFormat('id-ID', {
     dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Jakarta',
   });
   let activeImage;
+  let pageRequest;
+  let currentIndex;
 
-  document.querySelectorAll('[data-card]').forEach(link => link.addEventListener('click', async event => {
-    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-    event.preventDefault();
-    const card = link.closest('.card');
-    const content = card.querySelector('[data-description]');
-    category.textContent = link.querySelector('[data-category]').textContent;
-    title.textContent = link.querySelector('[data-title]')?.textContent || 'Testimoni';
-    const amountLabel = link.querySelector('[data-amount]')?.textContent || '';
-    amount.querySelector('strong').textContent = amountLabel;
-    amount.hidden = !amountLabel;
-    description.textContent = content?.content.textContent || '';
-    description.hidden = !description.textContent;
+  function updateNavigation() {
+    const unavailable = slides.total < 2 || Boolean(pageRequest);
+    previous.setAttribute('aria-disabled', String(unavailable));
+    next.setAttribute('aria-disabled', String(unavailable));
+    position.textContent = pageRequest ? 'Memuat…' : (currentIndex + 1) + ' / ' + slides.total;
+  }
 
-    const timestamps = card.querySelector('[data-timestamps]').content.cloneNode(true);
-    timestamps.querySelectorAll('time').forEach(time => {
-      const instant = new Date(time.dateTime);
-      if (Number.isNaN(instant.getTime())) {
-        time.closest('dd').previousElementSibling.remove();
-        time.closest('dd').remove();
-      } else {
-        time.textContent = formatDate.format(instant) + ' WIB';
-      }
-    });
-    dates.replaceChildren(timestamps);
+  function showDates(card) {
+    dates.replaceChildren();
+    for (const [label, source, hasTime] of [
+      ['Tanggal transaksi', card.transaction_date, false],
+      ['Dibuat', card.created_at, true],
+      ['Diperbarui', card.updated_at, true],
+    ]) {
+      const instant = new Date(source);
+      if (!source || Number.isNaN(instant.getTime())) continue;
+      const term = document.createElement('dt');
+      const detail = document.createElement('dd');
+      const time = document.createElement('time');
+      term.textContent = label;
+      time.dateTime = source;
+      time.textContent = hasTime ? formatDate.format(instant) + ' WIB' : formatDay.format(instant);
+      detail.append(time);
+      dates.append(term, detail);
+    }
     dates.hidden = dates.childElementCount === 0;
+  }
 
+  async function showSlide(card, index) {
+    currentIndex = index;
+    updateNavigation();
+    navError.hidden = true;
+    category.textContent = card.service_label;
+    title.textContent = card.title || 'Testimoni';
+    amount.querySelector('strong').textContent = card.amount_label || '';
+    amount.hidden = !card.amount_label;
+    description.textContent = card.description || '';
+    description.hidden = !card.description;
+    showDates(card);
+
+    activeImage?.removeAttribute('src');
     stage.replaceChildren();
     photoError.hidden = true;
     loader.hidden = false;
     panel.setAttribute('aria-busy', 'true');
-    dialog.showModal();
+    if (!dialog.open) dialog.showModal();
+    dialog.scrollTop = 0;
 
     const image = new Image();
     activeImage = image;
     image.alt = 'Foto testimoni ' + title.textContent;
-    image.src = link.href;
+    image.src = slides.photoEndpoint + '/' + card.route_key + '/full';
     try {
       await image.decode();
       if (activeImage === image && dialog.open) stage.replaceChildren(image);
@@ -153,13 +189,74 @@ if (dialog && typeof dialog.showModal === 'function') {
         panel.setAttribute('aria-busy', 'false');
       }
     }
+  }
+
+  async function goToNeighbor(direction) {
+    if (!dialog.open || slides.total < 2 || pageRequest) return;
+    const index = (currentIndex + direction + slides.total) % slides.total;
+    const page = 1 + Math.floor(index / slides.pageSize);
+    const offset = index % slides.pageSize;
+    navError.hidden = true;
+
+    if (!pages.has(page)) {
+      const request = new AbortController();
+      pageRequest = request;
+      updateNavigation();
+      const url = new URL(slides.pageUrl, location.href);
+      url.searchParams.set('page', page);
+      try {
+        const response = await fetch(url, { signal: request.signal });
+        if (!response.ok) throw new Error('Testimoni berikutnya belum dapat dimuat. Coba lagi.');
+        const data = await response.json();
+        if (request !== pageRequest) return;
+        if (data.page !== page || data.total !== slides.total || data.pageSize !== slides.pageSize || !data.cards?.[offset]) {
+          throw new Error('Daftar testimoni berubah. Muat ulang galeri untuk melihat urutan terbaru.');
+        }
+        pages.set(page, data.cards);
+      } catch (error) {
+        if (request === pageRequest && dialog.open) {
+          navError.textContent = error instanceof Error ? error.message : 'Testimoni belum dapat dimuat.';
+          navError.hidden = false;
+        }
+        return;
+      } finally {
+        if (request === pageRequest) {
+          pageRequest = null;
+          updateNavigation();
+        }
+      }
+    }
+    if (dialog.open) showSlide(pages.get(page)[offset], index);
+  }
+
+  document.querySelectorAll('[data-card]').forEach(link => link.addEventListener('click', event => {
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    const offset = Number(link.dataset.card);
+    const card = slides.cards[offset];
+    if (!card) return;
+    event.preventDefault();
+    pageRequest?.abort();
+    pageRequest = null;
+    showSlide(card, (slides.page - 1) * slides.pageSize + offset);
   }));
+
+  previous.addEventListener('click', () => goToNeighbor(-1));
+  next.addEventListener('click', () => goToNeighbor(1));
+  dialog.addEventListener('keydown', event => {
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+      event.preventDefault();
+      goToNeighbor(event.key === 'ArrowLeft' ? -1 : 1);
+    }
+  });
 
   dialog.addEventListener('click', event => {
     if (event.target === dialog) dialog.close();
   });
   dialog.addEventListener('close', () => {
     if (dialog.open) return;
+    pageRequest?.abort();
+    pageRequest = null;
     activeImage?.removeAttribute('src');
     activeImage = null;
     stage.replaceChildren();
