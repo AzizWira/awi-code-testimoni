@@ -45,6 +45,10 @@ $gallery = is_string($raw) && curl_getinfo($api, CURLINFO_RESPONSE_CODE) === 200
 $available = isset($gallery['services'], $gallery['testimonials'], $gallery['total'], $gallery['pages']);
 $services = $available ? $gallery['services'] : [];
 $cards = $available ? $gallery['testimonials'] : [];
+$totalPages = $available ? (int) $gallery['pages'] : 0;
+$pageLinks = $totalPages > 1 && $page <= $totalPages
+    ? array_unique([1, ...range(max(1, $page - 1), min($totalPages, $page + 1)), $totalPages])
+    : [];
 $filtered = $search !== '' || $service !== '';
 $publicOrigin = parse_url($invoice);
 $mediaOrigin = isset($publicOrigin['scheme'], $publicOrigin['host'])
@@ -65,11 +69,13 @@ if (!$available) {
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
     <meta name="description" content="Galeri testimoni pelanggan Awi Code. Cari pengalaman pelanggan berdasarkan jenis jasa dan proyek.">
     <title>Testimoni Pelanggan | Awi Code</title>
     <link rel="icon" href="/assets/awi-code-logo.jpg">
-    <link rel="stylesheet" href="/assets/gallery.css?v=1">
-    <script src="/assets/gallery.js?v=1" defer></script>
+    <script src="/assets/theme.js?v=2"></script>
+    <link rel="stylesheet" href="/assets/gallery.css?v=2">
+    <script src="/assets/gallery.js?v=2" defer></script>
 </head>
 <body>
 <header class="site-header">
@@ -78,7 +84,13 @@ if (!$available) {
             <img src="/assets/awi-code-logo.jpg" alt="" width="40" height="40">
             <strong>Awi Code</strong>
         </a>
-        <a class="site-link" href="https://awicode.com">awicode.com <span aria-hidden="true">↗</span></a>
+        <div class="header-actions">
+            <button class="theme-toggle" type="button" data-theme-toggle aria-label="Tema gelap" aria-pressed="false" hidden>
+                <span data-theme-icon aria-hidden="true">☾</span>
+                <span data-theme-label>Gelap</span>
+            </button>
+            <a class="site-link" href="https://awicode.com">awicode.com <span aria-hidden="true">↗</span></a>
+        </div>
     </div>
 </header>
 <main class="shell">
@@ -116,7 +128,7 @@ if (!$available) {
 
         <div class="result-meta">
             <span><?= escape((int) $gallery['total']) ?> testimoni</span>
-            <?php if ($filtered): ?><a href="/">Hapus filter</a><?php endif; ?>
+            <?php if ($filtered): ?><a href="/" data-gallery-navigation>Hapus filter</a><?php endif; ?>
         </div>
 
         <?php if ($cards): ?>
@@ -132,7 +144,10 @@ if (!$available) {
                         <a class="card-link" href="<?= escape($photoUrl.'/full') ?>" data-card
                             aria-label="<?= escape('Lihat foto · '.($hasTitle ? $card['title'] : $card['service_label'])) ?>">
                             <div class="card-photo">
-                                <img src="<?= escape($photoUrl.'/thumb') ?>" alt="" loading="lazy" decoding="async">
+                                <span class="thumb-loader shimmer" data-thumb-loader aria-hidden="true"></span>
+                                <span class="thumb-error" data-thumb-error hidden>Foto belum tersedia</span>
+                                <img data-thumbnail="<?= escape($photoUrl.'/thumb') ?>" alt="" decoding="async" hidden>
+                                <noscript><img src="<?= escape($photoUrl.'/thumb') ?>" alt="" loading="lazy" decoding="async"></noscript>
                                 <span class="open-icon" aria-hidden="true">↗</span>
                             </div>
                             <div class="card-caption">
@@ -141,6 +156,10 @@ if (!$available) {
                             </div>
                         </a>
                         <?php if (isset($card['description']) && $card['description'] !== ''): ?><template data-description><?= escape($card['description']) ?></template><?php endif; ?>
+                        <template data-timestamps>
+                            <dt>Dibuat</dt><dd><time datetime="<?= escape($card['created_at'] ?? '') ?>" data-card-date></time></dd>
+                            <dt>Diperbarui</dt><dd><time datetime="<?= escape($card['updated_at'] ?? '') ?>" data-card-date></time></dd>
+                        </template>
                     </article>
                 <?php endforeach; ?>
             </section>
@@ -151,11 +170,19 @@ if (!$available) {
             </section>
         <?php endif; ?>
 
-        <?php if ($gallery['pages'] > 1 && $page <= $gallery['pages']): ?>
+        <?php if ($pageLinks): ?>
             <nav class="pagination" aria-label="Halaman galeri">
-                <?php if ($page > 1): ?><a href="<?= escape(pageUrl($search, $service, $page - 1)) ?>">← Sebelumnya</a><?php endif; ?>
-                <span>Halaman <?= escape($page) ?> dari <?= escape((int) $gallery['pages']) ?></span>
-                <?php if ($page < $gallery['pages']): ?><a href="<?= escape(pageUrl($search, $service, $page + 1)) ?>">Berikutnya →</a><?php endif; ?>
+                <?php if ($page > 1): ?><a href="<?= escape(pageUrl($search, $service, $page - 1)) ?>" data-gallery-navigation rel="prev" aria-label="Halaman sebelumnya">←</a><?php endif; ?>
+                <?php $previous = 0; foreach ($pageLinks as $number): ?>
+                    <?php if ($number - $previous > 1): ?><span aria-hidden="true">…</span><?php endif; ?>
+                    <?php if ($number === $page): ?>
+                        <span aria-current="page" aria-label="Halaman <?= escape($number) ?>"><?= escape($number) ?></span>
+                    <?php else: ?>
+                        <a href="<?= escape(pageUrl($search, $service, $number)) ?>" data-gallery-navigation aria-label="Halaman <?= escape($number) ?>"><?= escape($number) ?></a>
+                    <?php endif; ?>
+                    <?php $previous = $number; ?>
+                <?php endforeach; ?>
+                <?php if ($page < $totalPages): ?><a href="<?= escape(pageUrl($search, $service, $page + 1)) ?>" data-gallery-navigation rel="next" aria-label="Halaman berikutnya">→</a><?php endif; ?>
             </nav>
         <?php endif; ?>
     <?php else: ?>
@@ -165,14 +192,20 @@ if (!$available) {
         </section>
     <?php endif; ?>
 </main>
+<div class="page-loader" role="status" data-page-loader hidden><span class="spinner" aria-hidden="true"></span>Memuat testimoni</div>
 <dialog class="photo-dialog" aria-labelledby="photo-title">
     <form method="dialog"><button class="close-dialog" aria-label="Tutup foto">×</button></form>
     <div class="photo-layout">
-        <div class="photo-panel"><img alt="Foto testimoni" data-dialog-image></div>
+        <div class="photo-panel" aria-busy="false" data-photo-panel>
+            <div class="photo-loader shimmer" data-photo-loader role="status" hidden><span class="spinner" aria-hidden="true"></span>Memuat foto</div>
+            <p data-photo-error hidden>Foto belum bisa dimuat.</p>
+            <div class="photo-stage" data-photo-stage></div>
+        </div>
         <div class="photo-info">
             <p data-dialog-category></p>
             <h2 id="photo-title"></h2>
             <p data-dialog-description hidden></p>
+            <dl class="photo-dates" data-dialog-dates hidden></dl>
         </div>
     </div>
 </dialog>

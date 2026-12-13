@@ -2,6 +2,8 @@
 
 Galeri publik untuk testimoni yang diterbitkan melalui Invoice & Receipt Manager. Halaman ini membaca katalog dan foto publik dari invoice. Seluruh data testimoni berada di database invoice.
 
+Galeri menggunakan pagination server, tema terang/gelap, dan thumbnail WebP yang diminta saat mendekati viewport. Foto ukuran penuh baru diminta ketika kartu dibuka. Tanggal pembuatan dan pembaruan ditampilkan dalam WIB.
+
 ## Menjalankan
 
 PHP 8.3+ dengan cURL dan mbstring.
