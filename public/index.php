@@ -74,8 +74,8 @@ if (!$available) {
     <title>Testimoni Pelanggan | Awi Code</title>
     <link rel="icon" href="/assets/awi-code-logo.jpg">
     <script src="/assets/theme.js?v=2"></script>
-    <link rel="stylesheet" href="/assets/gallery.css?v=2">
-    <script src="/assets/gallery.js?v=2" defer></script>
+    <link rel="stylesheet" href="/assets/gallery.css?v=3">
+    <script src="/assets/gallery.js?v=3" defer></script>
 </head>
 <body>
 <header class="site-header">
@@ -139,10 +139,13 @@ if (!$available) {
                     if (!is_string($key) || !preg_match('/\A[a-f0-9]{20}\z/', $key)) continue;
                     $photoUrl = $endpoint.'/'.$key;
                     $hasTitle = isset($card['title']) && $card['title'] !== '';
+                    $amount = $card['amount_label'] ?? null;
+                    $cardLabel = 'Lihat foto · '.($hasTitle ? $card['title'] : $card['service_label']);
+                    if ($amount !== null) $cardLabel .= ' · '.$amount;
                     ?>
                     <article class="card">
                         <a class="card-link" href="<?= escape($photoUrl.'/full') ?>" data-card
-                            aria-label="<?= escape('Lihat foto · '.($hasTitle ? $card['title'] : $card['service_label'])) ?>">
+                            aria-label="<?= escape($cardLabel) ?>">
                             <div class="card-photo">
                                 <span class="thumb-loader shimmer" data-thumb-loader aria-hidden="true"></span>
                                 <span class="thumb-error" data-thumb-error hidden>Foto belum tersedia</span>
@@ -153,6 +156,7 @@ if (!$available) {
                             <div class="card-caption">
                                 <span data-category><?= escape($card['service_label']) ?></span>
                                 <?php if ($hasTitle): ?><h2 data-title><?= escape($card['title']) ?></h2><?php endif; ?>
+                                <?php if ($amount !== null): ?><p class="card-amount" data-amount><?= escape($amount) ?></p><?php endif; ?>
                             </div>
                         </a>
                         <?php if (isset($card['description']) && $card['description'] !== ''): ?><template data-description><?= escape($card['description']) ?></template><?php endif; ?>
@@ -204,6 +208,7 @@ if (!$available) {
         <div class="photo-info">
             <p data-dialog-category></p>
             <h2 id="photo-title"></h2>
+            <p class="photo-amount" data-dialog-amount hidden><span>Nominal</span><strong></strong></p>
             <p data-dialog-description hidden></p>
             <dl class="photo-dates" data-dialog-dates hidden></dl>
         </div>

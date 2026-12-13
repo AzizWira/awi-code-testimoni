@@ -98,6 +98,7 @@ if (dialog && typeof dialog.showModal === 'function') {
   const photoError = dialog.querySelector('[data-photo-error]');
   const category = dialog.querySelector('[data-dialog-category]');
   const title = dialog.querySelector('#photo-title');
+  const amount = dialog.querySelector('[data-dialog-amount]');
   const description = dialog.querySelector('[data-dialog-description]');
   const dates = dialog.querySelector('[data-dialog-dates]');
   const formatDate = new Intl.DateTimeFormat('id-ID', {
@@ -112,6 +113,9 @@ if (dialog && typeof dialog.showModal === 'function') {
     const content = card.querySelector('[data-description]');
     category.textContent = link.querySelector('[data-category]').textContent;
     title.textContent = link.querySelector('[data-title]')?.textContent || 'Testimoni';
+    const amountLabel = link.querySelector('[data-amount]')?.textContent || '';
+    amount.querySelector('strong').textContent = amountLabel;
+    amount.hidden = !amountLabel;
     description.textContent = content?.content.textContent || '';
     description.hidden = !description.textContent;
 
